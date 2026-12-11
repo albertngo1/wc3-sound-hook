@@ -38,6 +38,18 @@ wc3_log() {  # append a timestamped line to wc3.log, never fatal
 wc3_fail() {  # log a failure (reverse-play is fire-and-forget, so this is the only trace)
     wc3_log "FAIL: $1"
 }
+# A sleeping/offline client is expected, not an error: log it as SKIP (and keep the words
+# "failed"/"error" out of it so log scanners don't count it). Real faults stay FAIL.
+wc3_skip() {
+    wc3_log "SKIP: $1"
+}
+# Exit 0 if an ssh failure (rc + stderr) means "client not reachable" rather than a real
+# fault. ssh uses rc 255 for its own errors; anything else is the remote afplay's exit code.
+# Auth/host-key problems (Permission denied, Host key verification) are real faults.
+wc3_ssh_unreachable() {
+    [ "$1" = 255 ] || return 1
+    printf '%s' "$2" | grep -qiE 'timed out|connection refused|no route to host|host is down|network is unreachable|connection reset|connection closed by|kex_exchange_identification|banner exchange|broken pipe|could not resolve|operation timed out'
+}
 
 _file_age_secs() {  # seconds since mtime of $1, or empty if missing
     [ -f "$1" ] || return 1
@@ -150,11 +162,19 @@ if [ -n "${SSH_CONNECTION:-}" ]; then
     {
         # Rung 1: sub-second liveness gate — don't pay the 3s ssh timeout on a sleeping/absent client.
         if command -v nc >/dev/null 2>&1 && ! nc -z -G1 -w1 "$CLIENT_IP" 22 >/dev/null 2>&1; then
-            wc3_fail "client $CLIENT_IP:22 unreachable (liveness gate)"
-        elif ssh "${ssh_opts[@]}" "$SSH_USER@$CLIENT_IP" "afplay ~/.claude/$REL" >/dev/null 2>&1; then
-            touch "$LAST_OK" 2>/dev/null   # success — shown by --doctor
+            wc3_skip "client $CLIENT_IP:22 unreachable (asleep/offline), cue not played"
         else
-            wc3_fail "reverse-play to $SSH_USER@$CLIENT_IP failed (ssh/afplay)"
+            ssh_err="$(ssh "${ssh_opts[@]}" "$SSH_USER@$CLIENT_IP" "afplay ~/.claude/$REL" 2>&1 >/dev/null)"; rc=$?
+            if [ "$rc" -eq 0 ]; then
+                touch "$LAST_OK" 2>/dev/null   # success — shown by --doctor
+            else
+                why="$(printf '%s' "$ssh_err" | tr -d '\r' | grep -v '^[[:space:]]*$' | head -1 | tr -cd '[:print:]' | cut -c1-120)"
+                if wc3_ssh_unreachable "$rc" "$ssh_err"; then
+                    wc3_skip "client $CLIENT_IP went unreachable during ssh (asleep/offline), cue not played: ${why:-no detail}"
+                else
+                    wc3_fail "reverse-play to $SSH_USER@$CLIENT_IP failed (rc=$rc: ${why:-no stderr})"
+                fi
+            fi
         fi
     } &
 else

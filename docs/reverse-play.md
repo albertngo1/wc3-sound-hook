@@ -54,4 +54,9 @@ It prints one line per check:
 
 It runs `id` over the key to test the lock. If that succeeds, the key is unrestricted and you get a WARN.
 
-Failed reverse-plays are logged to `~/.claude/logs/wc3.log`.
+Reverse-play outcomes are logged to `~/.claude/logs/wc3.log`:
+
+- `SKIP:` the client was asleep or offline (failed liveness check, or ssh timed out / was refused / reset). Expected; no action needed.
+- `FAIL:` the client was reachable but the cue still failed (e.g. key rejected, afplay error). The line includes ssh's exit code and first error line.
+
+Run the tests with `tests/test-reverse-play.sh` (fake ssh/nc/afplay, no network).
