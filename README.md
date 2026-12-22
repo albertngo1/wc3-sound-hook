@@ -13,6 +13,8 @@ cd wc3-sound-hook
 
 The installer copies the sounds to `~/.claude/sounds/` and the hook to `~/.claude/wc3_complete.sh`.
 It then adds a `Stop` hook to `~/.claude/settings.json` (using `jq` or `python3`), and won't add it twice.
+Your settings from before the first install are kept in `settings.json.before-wc3`. If `settings.json` isn't
+plain JSON (a comment, a comma too many), the installer stops and changes nothing.
 Finish a turn in Claude Code to hear it.
 
 **macOS only.** Playback uses `afplay`.
@@ -60,8 +62,8 @@ This needs a dedicated SSH key and the same sounds on both machines. Setup, hard
 ./uninstall.sh
 ```
 
-This removes the hook, the sounds and the pack cache from `~/.claude`. It removes the `Stop` hook
-from `settings.json` only if `python3` is available, and leaves your other hooks alone.
+This removes the hook, its three sound packs and the pack cache from `~/.claude`. It removes the `Stop`
+hook from `settings.json` only if `python3` is available. Your other hooks and any packs you added stay.
 
 ## Credits and license
 
